@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ortak Not Duvarı</title>
+    <style>
+        body {
+            margin: 0; padding: 0; font-family: 'Inter', sans-serif;
+            display: flex; flex-direction: column; height: 100vh;
+            background-color: #0f172a;
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            transition: background 0.5s ease;
+        }
+        
+        .header {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(10px);
+            padding: 12px 20px;
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            z-index: 10;
+        }
+
+        .header h1 { margin: 0; font-size: 1.2rem; letter-spacing: 1px; }
+
+        .btn-theme {
+            background: #38bdf8; color: #0f172a;
+            padding: 8px 15px; border-radius: 6px;
+            cursor: pointer; font-weight: bold; font-size: 0.85rem;
+            transition: 0.2s; border: none;
+        }
+        .btn-theme:hover { background: #7dd3fc; }
+
+        #editor {
+            flex-grow: 1;
+            width: 100%;
+            padding: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            color: #ffffff;
+            border: none;
+            outline: none;
+            font-size: 1.2rem;
+            line-height: 1.6;
+            resize: none;
+            box-sizing: border-box;
+            font-family: 'Fira Code', 'Courier New', monospace;
+            text-shadow: 1px 1px 3px rgba(0,0,0,0.5);
+        }
+
+        #editor::placeholder { color: rgba(255,255,255,0.4); }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>📝 ORTAK NOT DUVARI</h1>
+        <label class="btn-theme">
+            🖼️ ARKA PLANI DEĞİŞTİR
+            <input type="file" id="bgInput" accept="image/*" style="display:none;">
+        </label>
+    </div>
+    
+    <textarea id="editor" placeholder="Buraya yazmaya başlayın... Herkes aynı anda görecek."></textarea>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.17.1/firebase-app.js";
+        import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/9.17.1/firebase-database.js";
+
+        // YENİ FIREBASE URL YAPILANDIRMAN
+        const firebaseConfig = { 
+            databaseURL: "https://selfnotes-48f43-default-rtdb.europe-west1.firebasedatabase.app/" 
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        const textRef = ref(db, 'shared_note');
+        const bgRef = ref(db, 'shared_background');
+
+        const editor = document.getElementById('editor');
+        const bgInput = document.getElementById('bgInput');
+
+        // --- 1. GERÇEK ZAMANLI METİN ---
+        editor.addEventListener('input', (e) => {
+            set(textRef, e.target.value);
+        });
+
+        onValue(textRef, (snapshot) => {
+            const val = snapshot.val();
+            if (document.activeElement !== editor) {
+                editor.value = val || "";
+            }
+        });
+
+        // --- 2. GERÇEK ZAMANLI ARKA PLAN ---
+        bgInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                // Görseli optimize etmek için kaliteyi biraz düşürelim
+                const img = new Image();
+                img.src = event.target.result;
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    const maxWidth = 1280; // Arka plan için ideal genişlik
+                    const scale = maxWidth / img.width;
+                    canvas.width = maxWidth;
+                    canvas.height = img.height * scale;
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    
+                    const compressedBase64 = canvas.toDataURL('image/jpeg', 0.7);
+                    set(bgRef, compressedBase64);
+                };
+            };
+            reader.readAsDataURL(file);
+        });
+
+        onValue(bgRef, (snapshot) => {
+            const bgData = snapshot.val();
+            if (bgData) {
+                document.body.style.backgroundImage = `url('${bgData}')`;
+            }
+        });
+    </script>
+</body>
+</html>
